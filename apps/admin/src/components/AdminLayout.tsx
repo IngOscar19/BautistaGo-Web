@@ -186,20 +186,22 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     }, 2600);
   };
 
-  // Al tocar el icono de bocinita: emite el sonido de prueba y despliega el control de audio
+  // Al tocar el icono de bocinita: emite el sonido de prueba inmediatamente y despliega el control de audio
   const handleSpeakerClick = () => {
+    // Disparar primero la reproducción en el mismo ciclo síncrono del clic (requerido por macOS / Safari)
+    const playback = playTestSound();
     setNotifOpen(false);
-    const nextOpen = !soundOpen;
-    setSoundOpen(nextOpen);
+    setSoundOpen((prev) => !prev);
 
-    // Emitir el sonido de prueba inmediatamente al tocar la bocinita
-    void playTestSound().then((played) => {
+    void playback.then((played) => {
       if (played) {
         showQuickAudioFeedback(
           soundEnabled
-            ? `Sonido de prueba: ${SOUND_TONE_LABELS[tone].label}`
+            ? `Sonido reproducido: ${SOUND_TONE_LABELS[tone].label}`
             : 'Vista previa reproducida (alertas actualmente silenciadas)'
         );
+      } else {
+        showQuickAudioFeedback('Audio bloqueado por el navegador; revisa el permiso de sonido de la pestaña.');
       }
     });
   };

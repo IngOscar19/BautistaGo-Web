@@ -4,7 +4,7 @@ import { WS_URL } from '@bautistago/ws-client';
 import { ordersApi, productsApi } from './api';
 import { authStorage } from './auth-storage';
 import { Order, OrderStatus, Product } from './types';
-import { playAlertSound, SoundTone } from './sound';
+import { ensureAudioUnlocked, playAlertSound, SoundTone } from './sound';
 
 export type NotificationCategory =
   | 'NEW_ORDER'
@@ -391,6 +391,7 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
 
   startRealtime: () => {
     if (typeof window === 'undefined') return;
+    ensureAudioUnlocked();
     get().hydrate();
 
     if (!pollIntervalId) {
@@ -454,11 +455,12 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
 
   setSoundEnabled: (enabled: boolean) => {
     const { volume, tone } = get();
-    saveSoundPrefs({ soundEnabled: enabled, volume, tone });
-    set({ soundEnabled: enabled });
+    // Disparar primero el sonido de forma síncrona en el evento del clic antes de mutar estado
     if (enabled) {
       void get().playTestSound();
     }
+    saveSoundPrefs({ soundEnabled: enabled, volume, tone });
+    set({ soundEnabled: enabled });
   },
 
   toggleSound: () => {
@@ -475,18 +477,21 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
 
   setTone: (tone: SoundTone) => {
     const { soundEnabled, volume } = get();
+    // Reproducir primero dentro del gesto de usuario antes de re-renderizar
+    void get().playTestSound(tone);
     saveSoundPrefs({ soundEnabled, volume, tone });
     set({ tone });
-    void get().playTestSound(tone);
   },
 
   playTestSound: async (overrideTone?: SoundTone) => {
     const { tone, volume } = get();
+    // Iniciar el audio ANTES de set() para conservar el token de gesto de usuario en Safari/macOS
+    const soundPromise = playAlertSound(overrideTone || tone, volume);
     set({ isPlayingPreview: true });
-    const ok = await playAlertSound(overrideTone || tone, volume);
+    const ok = await soundPromise;
     setTimeout(() => {
       set({ isPlayingPreview: false });
-    }, 650);
+    }, 750);
     return ok;
   },
 
@@ -529,6 +534,8 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
   },
 
   triggerSampleNotification: async () => {
+    // Iniciar el sonido en la primera línea síncrona del clic antes de actualizar sessionStorage/React
+    const soundPromise = get().playTestSound();
     const folio = Math.floor(1000 + Math.random() * 9000);
     get().pushNotification({
       category: 'NEW_ORDER',
@@ -537,7 +544,7 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
       href: '/deliveries',
       playSound: false,
     });
-    await get().playTestSound();
+    await soundPromise;
   },
 
   markAsRead: (id: string) => {
