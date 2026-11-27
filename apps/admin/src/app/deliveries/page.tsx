@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { ordersApi, staffApi } from '@/lib/api';
+import { useNotificationStore } from '@/lib/notifications-store';
 import { Order, OrderStatus, User } from '@/lib/types';
 import {
   Bike,
@@ -75,6 +76,7 @@ export default function DeliveriesPage() {
         setSelectedOrderDetails(updated);
       }
       showToast(`Pedido #${order.orderNumber} actualizado a ${updated.status}.`);
+      void useNotificationStore.getState().syncNow(true);
     } catch {
       showToast('No fue posible avanzar el estado de la comanda.');
     }
@@ -92,6 +94,7 @@ export default function DeliveriesPage() {
       }
       const driverObj = drivers.find((d) => d.id === selectedDriverId);
       showToast(`Repartidor ${driverObj?.name || ''} asignado a comanda #${selectedOrderForDriver.orderNumber}.`);
+      void useNotificationStore.getState().syncNow(true);
       setSelectedOrderForDriver(null);
       setSelectedDriverId('');
     } catch {

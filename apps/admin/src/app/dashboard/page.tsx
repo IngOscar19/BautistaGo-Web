@@ -1,31 +1,37 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { analyticsApi, productsApi } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
+import { useNotificationStore } from '@/lib/notifications-store';
+import { exportExecutiveReportCsv, exportExecutiveReportPdf } from '@/lib/report-exporter';
 import { DashboardMetrics, Product } from '@/lib/types';
 import {
   DollarSign,
   Receipt,
   ShoppingBag,
-  Award,
   Calendar,
   RefreshCw,
   AlertCircle,
   FileSpreadsheet,
+  FileText,
+  ChevronDown,
+  Download,
+  Check,
   Clock,
   ArrowUpRight,
   Flame,
   TrendingUp,
-  AlertTriangle,
   Bike,
-  Sparkles,
   CheckCircle2,
 } from 'lucide-react';
 
 type DatePreset = 'today' | '7days' | '30days' | 'thisMonth' | 'custom';
 
 export default function DashboardPage() {
+  const { user } = useAuthStore();
+  const { pushNotification } = useNotificationStore();
   const [preset, setPreset] = useState<DatePreset>('today');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -33,6 +39,38 @@ export default function DashboardPage() {
   const [productsMap, setProductsMap] = useState<Record<string, Product>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [reportMenuOpen, setReportMenuOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const reportMenuRef = useRef<HTMLDivElement>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3800);
+  }, []);
+
+  useEffect(() => {
+    const handleOutside = (event: MouseEvent) => {
+      if (reportMenuRef.current && !reportMenuRef.current.contains(event.target as Node)) {
+        setReportMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const getPeriodLabel = useCallback((): string => {
+    if (preset === 'today') return 'Hoy';
+    if (preset === '7days') return 'Últimos 7 días';
+    if (preset === '30days') return 'Últimos 30 días';
+    if (preset === 'thisMonth') return 'Este mes';
+    if (preset === 'custom' && customStart && customEnd) {
+      return `Personalizado (${customStart} a ${customEnd})`;
+    }
+    return 'Periodo actual';
+  }, [preset, customStart, customEnd]);
 
   // Calcula fechas ISO según el preset
   const getDateRange = useCallback((): { startDate: string; endDate: string } => {
@@ -112,9 +150,81 @@ export default function DashboardPage() {
 
   const hasSales = (metrics?.totalOrders ?? 0) > 0 || (metrics?.totalSales ?? 0) > 0;
 
+  const handleExportCsv = async () => {
+    if (exporting) return;
+    if (preset === 'custom' && (!customStart || !customEnd)) {
+      showToast('Selecciona las fechas de inicio y fin para exportar el rango personalizado.');
+      return;
+    }
+    setReportMenuOpen(false);
+    setExporting(true);
+    try {
+      const { startDate, endDate } = getDateRange();
+      const periodLabel = getPeriodLabel();
+      const filename = await exportExecutiveReportCsv({
+        startDate,
+        endDate,
+        periodLabel,
+        generatedBy: user?.name || 'Administrador General',
+        cachedMetrics: metrics,
+      });
+      showToast(`Reporte Ejecutivo descargado (${filename})`);
+      pushNotification({
+        category: 'SYSTEM',
+        title: 'Reporte Ejecutivo descargado',
+        message: `Archivo ${filename} generado para el periodo «${periodLabel}».`,
+        href: '/dashboard',
+        playSound: false,
+      });
+    } catch {
+      showToast('Ocurrió un problema al generar el reporte ejecutivo.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (exporting) return;
+    if (preset === 'custom' && (!customStart || !customEnd)) {
+      showToast('Selecciona las fechas de inicio y fin para exportar el rango personalizado.');
+      return;
+    }
+    setReportMenuOpen(false);
+    setExporting(true);
+    try {
+      const { startDate, endDate } = getDateRange();
+      const periodLabel = getPeriodLabel();
+      await exportExecutiveReportPdf({
+        startDate,
+        endDate,
+        periodLabel,
+        generatedBy: user?.name || 'Administrador General',
+        cachedMetrics: metrics,
+      });
+      showToast('Vista de impresión / PDF del Reporte Ejecutivo lista.');
+      pushNotification({
+        category: 'SYSTEM',
+        title: 'Reporte Ejecutivo en PDF preparado',
+        message: `Documento gerencial listo para guardar o imprimir (${periodLabel}).`,
+        href: '/dashboard',
+        playSound: false,
+      });
+    } catch {
+      showToast('Ocurrió un problema al preparar el PDF ejecutivo.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <AdminLayout>
       <div className="space-y-6">
+        {toastMessage && (
+          <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1c] text-white px-4 py-3 rounded-xl shadow-xl border border-[#414752] flex items-center gap-2 text-xs font-semibold animate-fade-in">
+            <Check className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+            <span>{toastMessage}</span>
+          </div>
+        )}
         {/* PAGE CONTROL HEADER */}
         <section className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-[#e5e2e1]">
           <div className="flex flex-col">
@@ -213,14 +323,75 @@ export default function DashboardPage() {
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
 
-            <button
-              type="button"
-              onClick={() => alert('Descargando Reporte Ejecutivo de Carnitas Bautista en formato Excel/PDF...')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#005dac] hover:bg-[#1976d2] text-white text-xs font-bold rounded-xl shadow-md shadow-[#005dac]/20 active:scale-95 transition-all"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-[#ffc107]" />
-              <span>Descargar Reporte Ejecutivo</span>
-            </button>
+            <div className="relative inline-flex" ref={reportMenuRef}>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => void handleExportCsv()}
+                className="inline-flex items-center gap-2 pl-4 pr-3 py-2.5 bg-[#005dac] hover:bg-[#1976d2] disabled:opacity-60 text-white text-xs font-bold rounded-l-xl shadow-md shadow-[#005dac]/20 active:scale-[0.99] transition-all cursor-pointer"
+                title="Descargar Reporte Ejecutivo en Excel (.csv)"
+              >
+                {exporting ? (
+                  <RefreshCw className="w-4 h-4 text-[#ffc107] animate-spin" />
+                ) : (
+                  <FileSpreadsheet className="w-4 h-4 text-[#ffc107]" />
+                )}
+                <span>{exporting ? 'Generando Reporte...' : 'Descargar Reporte Ejecutivo'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => setReportMenuOpen((prev) => !prev)}
+                className="inline-flex items-center justify-center px-2.5 py-2.5 bg-[#004b8c] hover:bg-[#1976d2] disabled:opacity-60 text-white rounded-r-xl border-l border-white/20 shadow-md shadow-[#005dac]/20 transition-all cursor-pointer"
+                title="Elegir formato de exportación (Excel o PDF)"
+                aria-label="Opciones de formato de reporte"
+              >
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${reportMenuOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {reportMenuOpen && (
+                <div className="absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl shadow-xl border border-[#e5e2e1] p-1.5 z-50 animate-fade-in">
+                  <div className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#717783]">
+                    Formato de Exportación ({getPeriodLabel()})
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleExportCsv()}
+                    className="w-full flex items-start gap-2.5 p-2.5 rounded-xl hover:bg-[#f6f3f2] text-left transition-colors cursor-pointer"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <FileSpreadsheet className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-[#1b1c1c] flex items-center gap-1">
+                        <span>Excel / CSV (.csv)</span>
+                        <Download className="w-3 h-3 text-[#005dac]" />
+                      </p>
+                      <p className="text-[11px] text-[#717783] leading-snug">
+                        KPIs, cortes vendidos, comandas e inventario en hoja de cálculo.
+                      </p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleExportPdf()}
+                    className="w-full flex items-start gap-2.5 p-2.5 rounded-xl hover:bg-[#f6f3f2] text-left transition-colors cursor-pointer"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-[#ffdad6] text-[#b7131a] flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <FileText className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-[#1b1c1c]">Documento Ejecutivo (PDF)</p>
+                      <p className="text-[11px] text-[#717783] leading-snug">
+                        Formato institucional listo para guardar como PDF o imprimir.
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </section>
 

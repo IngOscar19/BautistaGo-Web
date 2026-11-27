@@ -5,6 +5,7 @@ import { AdminLayout } from '@/components/AdminLayout';
 import { ProductTable } from '@/components/ProductTable';
 import { ProductFormModal } from '@/components/ProductFormModal';
 import { productsApi } from '@/lib/api';
+import { useNotificationStore } from '@/lib/notifications-store';
 import { Product, CreateProductInput } from '@/lib/types';
 import {
   Utensils,
@@ -87,6 +88,7 @@ export default function CatalogPage() {
 
     try {
       await productsApi.toggleAvailability(product.id, nextState);
+      void useNotificationStore.getState().syncNow(true);
       showToast(
         nextState
           ? `"${product.name}" marcado como DISPONIBLE en el cazo.`
