@@ -190,15 +190,11 @@ export function PendingCard({ order, now }: { order: Order; now: number }) {
 
 export function PrepCard({ order, now }: { order: Order; now: number }) {
   const products = useKitchenStore((s) => s.products);
-  const checked = useKitchenStore((s) => s.checklist[order.id]);
-  const toggleItem = useKitchenStore((s) => s.toggleItem);
   const advance = useKitchenStore((s) => s.advance);
 
   const ms = elapsedMs(order.createdAt, now);
   const mins = Math.floor(ms / 60000);
   const urgent = mins >= SLA_LATE_MIN;
-  const done = checked?.length ?? 0;
-  const allDone = done === order.items.length;
 
   return (
     <article className={`rounded-2xl border-t-4 bg-white p-4 shadow-sm ${urgent ? "border-red-700" : "border-amber-500"}`}>
@@ -217,38 +213,19 @@ export function PrepCard({ order, now }: { order: Order; now: number }) {
         <TypeBadge order={order} />
       </div>
 
-      <ul className="mt-3 space-y-2">
-        {order.items.map((item, i) => {
-          const isChecked = checked?.includes(i) ?? false;
-          const grams = targetGrams(item);
-          return (
-            <li key={i}>
-              <label
-                className={`flex cursor-pointer items-start gap-3 rounded-lg p-2.5 transition ${isChecked ? "bg-slate-200" : "bg-white ring-1 ring-slate-200"
-                  }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={isChecked}
-                  onChange={() => toggleItem(order.id, i)}
-                  className="mt-0.5 h-6 w-6 shrink-0 accent-red-700"
-                />
-                <div className="flex-1">
-                  <p className={`font-bold leading-tight ${isChecked ? "text-slate-500 line-through" : ""}`}>
-                    {formatQuantity(item.quantity, item.pricingTypeSnapshot)} {productName(products, item)}
-                  </p>
-                  {item.notes && <p className="text-xs text-blue-700">{item.notes}</p>}
-                </div>
-                <span
-                  className={`rounded px-2 py-1 text-[11px] font-bold ${isChecked ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
-                    }`}
-                >
-                  {isChecked ? "LISTO" : "PENDIENTE"}
-                </span>
-              </label>
-            </li>
-          );
-        })}
+      <ul className="mt-3 space-y-2 rounded-xl bg-slate-50 p-2">
+        {order.items.map((item, i) => (
+          <li key={i} className="flex items-start gap-3 rounded-lg bg-white p-2.5 ring-1 ring-slate-200">
+            <QtyBadge item={item} />
+            <div className="flex-1">
+              <p className="font-bold leading-tight text-slate-900">
+                {item.pricingTypeSnapshot !== "BY_PIECE" && `${formatQuantity(item.quantity, item.pricingTypeSnapshot)} `}
+                {productName(products, item)}
+              </p>
+              {item.notes && <p className="text-xs font-semibold text-blue-700">{item.notes}</p>}
+            </div>
+          </li>
+        ))}
       </ul>
 
       {order.orderType === "DELIVERY" && (
@@ -258,11 +235,8 @@ export function PrepCard({ order, now }: { order: Order; now: number }) {
       )}
 
       <div className="mt-3 flex items-center gap-2">
-        <span className="rounded-xl bg-slate-100 px-3 py-3 text-xs font-bold text-slate-600">
-          {done}/{order.items.length}
-        </span>
         <ActionButton order={order} color="red" onClick={() => advance(order)}>
-          <Icon.CheckCircle /> {allDone ? "EMPACADO Y LISTO" : "MARCAR LISTO"} <Icon.Arrow />
+          <Icon.CheckCircle /> MARCAR LISTO / EMPACADO <Icon.Arrow />
         </ActionButton>
         <CancelButton order={order} />
       </div>
