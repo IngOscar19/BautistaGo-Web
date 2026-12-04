@@ -39,8 +39,8 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-gradient-to-br from-blue-800 to-blue-950 p-4">
-      <form onSubmit={onSubmit} className="w-full max-w-sm rounded-3xl bg-white p-7 shadow-2xl">
+    <div className="grid min-h-screen place-items-center bg-white p-4">
+      <form onSubmit={onSubmit} className="w-full max-w-sm rounded-3xl bg-white p-7 shadow-xl border border-slate-200">
         <div className="mb-6 flex items-center gap-3">
           <img
             src="/logo.jpg"
