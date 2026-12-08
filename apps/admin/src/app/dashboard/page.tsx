@@ -499,7 +499,7 @@ export default function DashboardPage() {
               </div>
               <div className="flex items-center gap-1 mt-2 pt-2 border-t border-[#f0eded] text-[#005dac] text-xs font-bold">
                 <TrendingUp className="w-3.5 h-3.5" />
-                <span>+8% combos familiares</span>
+                <span>Pedidos entregados del periodo</span>
               </div>
             </div>
           </div>
@@ -516,14 +516,28 @@ export default function DashboardPage() {
             </div>
             <div>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl font-extrabold text-[#1b1c1c] tracking-tight">18.4</span>
+                <span className="text-2xl font-extrabold text-[#1b1c1c] tracking-tight">
+                  {loading ? '...' : metrics?.avgDeliveryMinutes != null ? metrics.avgDeliveryMinutes.toFixed(1) : '—'}
+                </span>
                 <span className="text-xs text-[#717783]">minutos</span>
               </div>
               <div className="flex items-center justify-between mt-2 pt-2 border-t border-[#f0eded] text-xs">
                 <span className="text-[#717783]">Meta: &lt;25 min</span>
-                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                  Óptimo
-                </span>
+                {metrics?.avgDeliveryMinutes != null ? (
+                  metrics.avgDeliveryMinutes <= 25 ? (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                      Óptimo
+                    </span>
+                  ) : (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                      Por encima de la meta
+                    </span>
+                  )
+                ) : (
+                  <span className="px-1.5 py-0.5 rounded bg-[#f0eded] text-[#717783] text-[10px] font-bold">
+                    Sin entregas
+                  </span>
+                )}
               </div>
             </div>
           </div>

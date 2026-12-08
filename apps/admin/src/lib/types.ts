@@ -30,6 +30,8 @@ export interface DashboardMetrics {
   totalSales: number;
   averageTicket: number;
   totalOrders: number;
+  /** Minutos promedio entre la creación y la entrega de pedidos a domicilio (null si no hay entregas). */
+  avgDeliveryMinutes?: number | null;
   topItems: Array<{
     productId: string;
     productName?: string;

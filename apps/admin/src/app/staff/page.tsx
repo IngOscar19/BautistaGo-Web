@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { StaffTable } from '@/components/StaffTable';
 import { StaffFormModal } from '@/components/StaffFormModal';
-import { staffApi, ordersApi } from '@/lib/api';
+import { staffApi, ordersApi, analyticsApi } from '@/lib/api';
 import { User, CreateEmployeeInput, UserRole, Order } from '@/lib/types';
 import {
   Users,
@@ -140,15 +140,17 @@ export default function StaffPage() {
     () => inRouteOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0),
     [inRouteOrders]
   );
-  const avgDispatchMinutes = useMemo(() => {
-    const validOrders = orders.filter((o) => o.status !== 'CANCELLED');
-    if (validOrders.length === 0) return '18.4';
-    const totalMinutes = validOrders.reduce((sum, o) => {
-      const elapsed = Math.max(5, Math.floor((Date.now() - new Date(o.createdAt).getTime()) / 60000));
-      return sum + Math.min(elapsed, 45);
-    }, 0);
-    return (totalMinutes / validOrders.length).toFixed(1);
-  }, [orders]);
+  // Tiempo Cazo-Entrega real (últimos 30 días) calculado por el backend
+  const [avgDeliveryMinutes, setAvgDeliveryMinutes] = useState<number | null>(null);
+  useEffect(() => {
+    const end = new Date();
+    const start = new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
+    analyticsApi
+      .getDashboard(start.toISOString(), end.toISOString())
+      .then((m) => setAvgDeliveryMinutes(m.avgDeliveryMinutes ?? null))
+      .catch(() => setAvgDeliveryMinutes(null));
+  }, []);
+  const avgDispatchMinutes = avgDeliveryMinutes != null ? avgDeliveryMinutes.toFixed(1) : '—';
 
   return (
     <AdminLayout>
@@ -250,13 +252,17 @@ export default function StaffPage() {
             <div className="my-2">
               <div className="text-3xl font-extrabold tracking-tight">{avgDispatchMinutes} min</div>
               <p className="text-xs text-white/80 mt-0.5">
-                {Number(avgDispatchMinutes) <= 22 ? 'Desempeño óptimo en hora pico' : 'Cazo con alta afluencia'}
+                {avgDeliveryMinutes == null
+                  ? 'Sin entregas registradas en 30 días'
+                  : avgDeliveryMinutes <= 25
+                    ? 'Desempeño óptimo (últimos 30 días)'
+                    : 'Por encima de la meta de 25 min'}
               </p>
             </div>
             <div className="w-full bg-white/20 rounded-full h-1.5 overflow-hidden">
               <div
                 className="bg-[#ffc107] h-full rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(100, Math.max(30, Math.round((20 / Number(avgDispatchMinutes || 20)) * 82)))}%` }}
+                style={{ width: `${Math.min(100, Math.max(30, Math.round((20 / (avgDeliveryMinutes || 20)) * 82)))}%` }}
               ></div>
             </div>
           </div>
